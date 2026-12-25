@@ -5,18 +5,18 @@ import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
-import edu.wpi.first.wpilibj.AnalogInput;
-import edu.wpi.first.wpilibj.RobotController;
+import edu.wpi.first.wpilibj.RobotBase;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.Constants;
 import com.ctre.phoenix6.CANBus;
+import com.ctre.phoenix6.hardware.CANcoder;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.NeutralModeValue;
 
 /**
- * One swerve module: a drive motor that spins the wheel, a turning motor that steers it, and an
- * analog absolute encoder that measures the steering angle.
+ * One swerve module: a drive motor that spins the wheel, a turning motor that steers it, and a
+ * CANcoder that measures the steering angle.
  */
 public class SwerveModule extends SubsystemBase {
 
@@ -24,7 +24,10 @@ public class SwerveModule extends SubsystemBase {
 
 	private final TalonFX m_driveMotor;
 	private final TalonFX m_turningMotor;
-	private final AnalogInput m_turningEncoderInput;
+	private final CANcoder m_turningEncoder;
+
+	/** Simulated hardware. Null on the real robot. */
+	private SwerveModuleSim m_simulation;
 
 	// ---------- Module settings ----------
 
@@ -51,14 +54,14 @@ public class SwerveModule extends SubsystemBase {
 	 *
 	 * @param driveMotorChannel CAN ID of the drive motor
 	 * @param turningMotorChannel CAN ID of the turning motor
-	 * @param analogEncoderPort roboRIO analog port of the turning encoder
+	 * @param encoderId CAN ID of the turning encoder
 	 * @param turningMotorOffsetRadians correction added to the encoder angle, in radians
 	 * @param driveMotorGain drive direction: 1.0 is normal, -1.0 reverses the motor
 	 */
 	public SwerveModule(
 			int driveMotorChannel,
 			int turningMotorChannel,
-			int analogEncoderPort,
+			int encoderId,
 			double turningMotorOffsetRadians,
 			double driveMotorGain) {
 
@@ -75,10 +78,15 @@ public class SwerveModule extends SubsystemBase {
 		m_driveMotorGain = driveMotorGain;
 
 		// Turning encoder
-		m_turningEncoderInput = new AnalogInput(analogEncoderPort);
+		m_turningEncoder = new CANcoder(encoderId, new CANBus(Constants.kCanBusName));
 
 		// Angles wrap around, so let the PID take the shortest path across the -PI/PI boundary
 		m_turningPIDController.enableContinuousInput(-Math.PI, Math.PI);
+
+		if (RobotBase.isSimulation()) {
+			m_simulation = new SwerveModuleSim(
+					m_driveMotor, m_turningMotor, m_turningEncoder, turningMotorOffsetRadians);
+		}
 	}
 
 	// ---------- Commands ----------
@@ -104,10 +112,9 @@ public class SwerveModule extends SubsystemBase {
 	 * @return the wheel angle in radians, from 0 up to 2*PI
 	 */
 	public double getTurningEncoderRadians() {
-		// Convert voltage to a fraction of a turn, reverse its direction, then convert to radians
-		double angle =
-				(1.0 - (m_turningEncoderInput.getVoltage() / RobotController.getVoltage5V())) * 2.0 * Math.PI
-						+ turningMotorOffsetRadians;
+		// The CANcoder returns turns, so convert to radians and correct the zero position
+		double angle = m_turningEncoder.getAbsolutePosition().getValueAsDouble() * 2.0 * Math.PI
+				+ turningMotorOffsetRadians;
 
 		// Keep the angle within one full turn
 		angle %= 2.0 * Math.PI;
@@ -168,7 +175,11 @@ public class SwerveModule extends SubsystemBase {
 		}
 
 		// Reverse the wheel instead of turning it more than 90 degrees
-		state.optimize(new Rotation2d(getTurningEncoderRadians()));
+		final Rotation2d currentAngle = new Rotation2d(getTurningEncoderRadians());
+		state.optimize(currentAngle);
+
+		// Drive slowly until the wheel points the right way, so the wheels don't push against each other
+		state.cosineScale(currentAngle);
 
 		// Drive: PID correction for the speed error
 		final double driveOutput = m_drivePIDController.calculate(
@@ -186,7 +197,7 @@ public class SwerveModule extends SubsystemBase {
 		// Send the outputs to the motors (-1.0 is full reverse, 1.0 is full forward)
 		m_driveMotor.set(
 				MathUtil.clamp((driveOutput + driveFeedForward) * m_driveMotorGain, -1.0, 1.0));
-		m_turningMotor.set(turnOutput);
+		m_turningMotor.set(turnOutput * Constants.kTurningDirection);
 	}
 
 	/** Stops both motors. */
@@ -205,5 +216,6 @@ public class SwerveModule extends SubsystemBase {
 	/** Runs once per scheduler loop, only in simulation. */
 	@Override
 	public void simulationPeriodic() {
+		m_simulation.update();
 	}
 }
