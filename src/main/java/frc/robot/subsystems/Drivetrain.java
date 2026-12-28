@@ -79,6 +79,9 @@ public class Drivetrain extends SubsystemBase {
 	private Pose2d m_estimatedPose = new Pose2d(3.0, 4.0, Rotation2d.kZero);
 	private SwerveModulePosition[] m_lastPositions = getModulePositions();
 
+	/** Simulated robot. Null on the real robot. */
+	private DrivetrainSim m_simulation;
+
 	// ---------- Constructor ----------
 
 	/** Creates the drivetrain and warns the driver if the IDs were not filled in. */
@@ -86,6 +89,15 @@ public class Drivetrain extends SubsystemBase {
 		if (!canDrive()) {
 			DriverStation.reportWarning(
 					"Driving is OFF: fill in Constants.java, then set kIdsAreSet to true", false);
+		}
+
+		if (RobotBase.isSimulation()) {
+			m_simulation = new DrivetrainSim(
+					m_estimatedPose,
+					m_frontLeft.getSimulation(),
+					m_frontRight.getSimulation(),
+					m_backLeft.getSimulation(),
+					m_backRight.getSimulation());
 		}
 
 		SmartDashboard.putData("Field", m_field);
@@ -199,6 +211,13 @@ public class Drivetrain extends SubsystemBase {
 		showWheel("Front right", m_frontRight);
 		showWheel("Back left", m_backLeft);
 		showWheel("Back right", m_backRight);
+	}
+
+	/** Moves the simulated robot and shows where it really is. Runs only in simulation. */
+	@Override
+	public void simulationPeriodic() {
+		m_simulation.update();
+		m_field.getObject("SimulatedRobot").setPose(m_simulation.getPose());
 	}
 
 	/** Shows one wheel's angle in degrees, and if its CANcoder is connected. */

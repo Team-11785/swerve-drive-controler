@@ -85,7 +85,7 @@ public class SwerveModule extends SubsystemBase {
 
 		if (RobotBase.isSimulation()) {
 			m_simulation = new SwerveModuleSim(
-					m_driveMotor, m_turningMotor, m_turningEncoder, turningMotorOffsetRadians);
+					m_driveMotor, m_turningMotor, m_turningEncoder, turningMotorOffsetRadians, driveMotorGain);
 		}
 	}
 
@@ -178,6 +178,9 @@ public class SwerveModule extends SubsystemBase {
 			stop();
 			return;
 		}
+		if (Math.abs(state.speedMetersPerSecond) > Constants.kMaxSpeedMetersPerSecond) {
+			state.speedMetersPerSecond = Constants.kMaxSpeedMetersPerSecond;
+		}
 
 		// Reverse the wheel instead of turning it more than 90 degrees
 		final Rotation2d currentAngle = new Rotation2d(getTurningEncoderRadians());
@@ -235,9 +238,8 @@ public class SwerveModule extends SubsystemBase {
 	public void periodic() {
 	}
 
-	/** Runs once per scheduler loop, only in simulation. */
-	@Override
-	public void simulationPeriodic() {
-		m_simulation.update();
+	/** Gets the simulated hardware, for DrivetrainSim. Null on the real robot. */
+	SwerveModuleSim getSimulation() {
+		return m_simulation;
 	}
 }
