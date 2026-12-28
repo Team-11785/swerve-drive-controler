@@ -126,6 +126,11 @@ public class SwerveModule extends SubsystemBase {
 		return angle;
 	}
 
+	/** Checks if the CANcoder is sending data. If not, its angle can't be trusted. */
+	public boolean isEncoderConnected() {
+		return m_turningEncoder.isConnected();
+	}
+
 	/** Gets the measured wheel speed, in meters per second. */
 	private double getDriveSpeedMetersPerSecond() {
 		// Phoenix 6 returns motor rotations per second. The gain corrects a reversed motor.
@@ -189,14 +194,31 @@ public class SwerveModule extends SubsystemBase {
 		// Drive: base output, as a fraction of the maximum speed
 		final double driveFeedForward = state.speedMetersPerSecond / Constants.kMaxSpeedMetersPerSecond;
 
-		// Turning: PID correction for the angle error
-		final double turnOutput = m_turningPIDController.calculate(
-				getTurningEncoderRadians(),
-				state.angle.getRadians());
-
 		// Send the outputs to the motors (-1.0 is full reverse, 1.0 is full forward)
 		m_driveMotor.set(
 				MathUtil.clamp((driveOutput + driveFeedForward) * m_driveMotorGain, -1.0, 1.0));
+		turnWheelTo(state.angle);
+	}
+
+	/**
+	 * Points the wheel without driving. Call this repeatedly.
+	 *
+	 * @param angle the direction of the wheel, or its opposite if that is closer
+	 */
+	public void pointTo(Rotation2d angle) {
+		SwerveModuleState state = new SwerveModuleState(0.0, angle);
+		state.optimize(new Rotation2d(getTurningEncoderRadians()));
+
+		m_driveMotor.stopMotor();
+		turnWheelTo(state.angle);
+	}
+
+	/** Turns the wheel toward an angle, using PID correction for the angle error. */
+	private void turnWheelTo(Rotation2d angle) {
+		final double turnOutput = m_turningPIDController.calculate(
+				getTurningEncoderRadians(),
+				angle.getRadians());
+
 		m_turningMotor.set(turnOutput * Constants.kTurningDirection);
 	}
 

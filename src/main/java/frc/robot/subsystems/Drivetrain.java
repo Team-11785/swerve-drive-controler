@@ -3,10 +3,13 @@ package frc.robot.subsystems;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Translation2d;
+import edu.wpi.first.math.geometry.Twist2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
 import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
+import edu.wpi.first.util.sendable.Sendable;
+import edu.wpi.first.util.sendable.SendableBuilder;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.RobotBase;
 import edu.wpi.first.wpilibj.smartdashboard.Field2d;
@@ -20,6 +23,8 @@ import frc.robot.Constants.FrontRight;
 
 /** The whole swerve drive: four modules that move together. */
 public class Drivetrain extends SubsystemBase {
+
+	private static final double kLoopSeconds = 0.02;
 
 	// ---------- Modules ----------
 
@@ -65,7 +70,12 @@ public class Drivetrain extends SubsystemBase {
 	/** Shows the robot on a field map. */
 	private final Field2d m_field = new Field2d();
 
-	/** Estimated from the wheels only, so it slowly becomes less accurate when they slip. */
+	private final T265Gyro m_gyro = new T265Gyro();
+
+	/** The camera's last direction. Null when the camera is not working. */
+	private Rotation2d m_lastGyroYaw = null;
+
+	/** Estimated from the wheels, so it slowly becomes less accurate when they slip. */
 	private Pose2d m_estimatedPose = new Pose2d(3.0, 4.0, Rotation2d.kZero);
 	private SwerveModulePosition[] m_lastPositions = getModulePositions();
 
@@ -79,9 +89,24 @@ public class Drivetrain extends SubsystemBase {
 		}
 
 		SmartDashboard.putData("Field", m_field);
+		SmartDashboard.putData("Swerve", (Sendable) this::describeSwervePicture);
 	}
 
 	// ---------- Control ----------
+
+	/**
+	 * Drives relative to the field, no matter where the robot is facing.
+	 *
+	 * @param awaySpeed meters per second, positive is away from the driver
+	 * @param leftSpeed meters per second, positive is the driver's left
+	 * @param rotationSpeed radians per second, positive is counterclockwise
+	 */
+	public void driveFieldRelative(double awaySpeed, double leftSpeed, double rotationSpeed) {
+		ChassisSpeeds speeds = ChassisSpeeds.fromFieldRelativeSpeeds(
+				awaySpeed, leftSpeed, rotationSpeed, getHeading());
+
+		drive(speeds.vxMetersPerSecond, speeds.vyMetersPerSecond, speeds.omegaRadiansPerSecond);
+	}
 
 	/**
 	 * Drives relative to the front of the robot.
@@ -97,8 +122,10 @@ public class Drivetrain extends SubsystemBase {
 			return;
 		}
 
-		SwerveModuleState[] states =
-				m_kinematics.toSwerveModuleStates(new ChassisSpeeds(forwardSpeed, leftSpeed, rotationSpeed));
+		// Corrects the sideways drift when driving and turning together
+		ChassisSpeeds speeds = ChassisSpeeds.discretize(forwardSpeed, leftSpeed, rotationSpeed, kLoopSeconds);
+
+		SwerveModuleState[] states = m_kinematics.toSwerveModuleStates(speeds);
 
 		// If one wheel would be too fast, slow all of them down equally
 		SwerveDriveKinematics.desaturateWheelSpeeds(states, Constants.kMaxSpeedMetersPerSecond);
@@ -108,6 +135,19 @@ public class Drivetrain extends SubsystemBase {
 		m_frontRight.setDesiredState(states[1]);
 		m_backLeft.setDesiredState(states[2]);
 		m_backRight.setDesiredState(states[3]);
+	}
+
+	/** Turns the wheels into an X, so the robot is hard to push. Call this repeatedly. */
+	public void lockWheels() {
+		if (!canDrive()) {
+			stop();
+			return;
+		}
+
+		m_frontLeft.pointTo(Rotation2d.fromDegrees(45));
+		m_frontRight.pointTo(Rotation2d.fromDegrees(-45));
+		m_backLeft.pointTo(Rotation2d.fromDegrees(-45));
+		m_backRight.pointTo(Rotation2d.fromDegrees(45));
 	}
 
 	/** The real robot drives only after the IDs are set. The simulation can always drive. */
@@ -124,13 +164,18 @@ public class Drivetrain extends SubsystemBase {
 	}
 
 	/**
-	 * Gets the direction the robot is facing. 0 is the direction it faced when the code started.
+	 * Gets the direction the robot is facing. 0 is the direction it faced when the code started, or
+	 * when resetHeading() was last called.
 	 *
 	 * @return the heading, positive is counterclockwise (left)
 	 */
 	public Rotation2d getHeading() {
-		// TODO: use the T265 instead of the wheels, because wheels slip
 		return m_estimatedPose.getRotation();
+	}
+
+	/** Makes the direction the robot is facing now the new 0, which means away from the driver. */
+	public void resetHeading() {
+		m_estimatedPose = new Pose2d(m_estimatedPose.getTranslation(), Rotation2d.kZero);
 	}
 
 	/** Gets the distance and angle of every wheel, in the same order as m_kinematics. */
@@ -150,18 +195,56 @@ public class Drivetrain extends SubsystemBase {
 	public void periodic() {
 		updateEstimatedPose();
 
-		// Wheel angles, for measuring the encoder offsets
-		SmartDashboard.putNumber("Front left angle", Math.toDegrees(m_frontLeft.getTurningEncoderRadians()));
-		SmartDashboard.putNumber("Front right angle", Math.toDegrees(m_frontRight.getTurningEncoderRadians()));
-		SmartDashboard.putNumber("Back left angle", Math.toDegrees(m_backLeft.getTurningEncoderRadians()));
-		SmartDashboard.putNumber("Back right angle", Math.toDegrees(m_backRight.getTurningEncoderRadians()));
+		showWheel("Front left", m_frontLeft);
+		showWheel("Front right", m_frontRight);
+		showWheel("Back left", m_backLeft);
+		showWheel("Back right", m_backRight);
 	}
 
-	/** Calculates where the robot is from the wheel movement, and shows it on the field map. */
+	/** Shows one wheel's angle in degrees, and if its CANcoder is connected. */
+	private void showWheel(String name, SwerveModule module) {
+		SmartDashboard.putNumber(name + " angle", getAngleDegrees(module));
+		SmartDashboard.putBoolean(name + " encoder connected", module.isEncoderConnected());
+	}
+
+	/** Describes the wheels for the swerve picture in Elastic. The names must stay exactly like this. */
+	private void describeSwervePicture(SendableBuilder builder) {
+		builder.setSmartDashboardType("SwerveDrive");
+		describeWheel(builder, "Front Left", m_frontLeft);
+		describeWheel(builder, "Front Right", m_frontRight);
+		describeWheel(builder, "Back Left", m_backLeft);
+		describeWheel(builder, "Back Right", m_backRight);
+		builder.addDoubleProperty("Robot Angle", () -> getHeading().getDegrees(), null);
+	}
+
+	private void describeWheel(SendableBuilder builder, String name, SwerveModule module) {
+		builder.addDoubleProperty(name + " Angle", () -> getAngleDegrees(module), null);
+		builder.addDoubleProperty(name + " Velocity", () -> module.getState().speedMetersPerSecond, null);
+	}
+
+	/** Gets a wheel's angle: 0 is forward, 90 is left. */
+	private double getAngleDegrees(SwerveModule module) {
+		return Math.toDegrees(module.getTurningEncoderRadians());
+	}
+
+	/**
+	 * Calculates where the robot is and shows it on the field map. The wheels measure the distance. The
+	 * T265 measures the turning, or the wheels do when it is not working.
+	 */
 	private void updateEstimatedPose() {
 		SwerveModulePosition[] positions = getModulePositions();
-		m_estimatedPose = m_estimatedPose.exp(m_kinematics.toTwist2d(m_lastPositions, positions));
+		Twist2d movement = m_kinematics.toTwist2d(m_lastPositions, positions);
+
+		Rotation2d gyroYaw = m_gyro.isWorking() ? m_gyro.getYaw() : null;
+		if (gyroYaw != null && m_lastGyroYaw != null) {
+			movement.dtheta = gyroYaw.minus(m_lastGyroYaw).getRadians();
+		}
+		m_lastGyroYaw = gyroYaw;
+
+		m_estimatedPose = m_estimatedPose.exp(movement);
 		m_lastPositions = positions;
 		m_field.setRobotPose(m_estimatedPose);
+		SmartDashboard.putNumber("Robot direction", getHeading().getDegrees());
+		SmartDashboard.putBoolean("T265 working", gyroYaw != null);
 	}
 }

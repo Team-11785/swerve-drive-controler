@@ -30,8 +30,15 @@ public class RobotContainer {
 
   /** Connects buttons and joysticks to commands. */
   private void configureBindings() {
-    // Runs whenever no other command is using the drivetrain
+    // Sticks and left trigger. Runs whenever no other command is using the drivetrain
     m_drivetrain.setDefaultCommand(new DriveWithJoysticks(m_drivetrain, m_driverController));
+
+    // Start: the direction the robot faces now becomes "away from the driver"
+    m_driverController.start().onTrue(
+        m_drivetrain.runOnce(m_drivetrain::resetHeading).ignoringDisable(true));
+
+    // Hold X: turn the wheels into an X, so the robot is hard to push
+    m_driverController.x().whileTrue(m_drivetrain.run(m_drivetrain::lockWheels));
   }
 
   /**

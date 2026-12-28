@@ -12,43 +12,46 @@ package frc.robot;
 public final class Constants {
 
   /** Set to true only after all the IDs below are correct. The robot won't drive before. */
-  public static final boolean kIdsAreSet = true;
+  public static final boolean kIdsAreSet = false;
 
   /** Name of the CAN bus: "rio" for the roboRIO, or the CANivore's name. */
   public static final String kCanBusName = "rio";
 
   // ---------- CAN IDs ----------
-  // Every CAN ID must be different. See the real IDs in Phoenix Tuner X.
+  // Order: front left, back right, front right, back left.
+  // Drive motors are 0-3, turning motors are 4-7, encoders are 0-3.
+  // Drive and turning motors are the same type (TalonFX), so they can't share IDs.
+  // Set the same IDs on the real devices in Phoenix Tuner X.
   // Drive direction: 1.0 is normal, -1.0 reverses the wheel.
 
   public static final class FrontLeft {
-    public static final int kDriveMotorId = 1; // CHANGE ME
-    public static final int kTurningMotorId = 2; // CHANGE ME
-    public static final int kEncoderId = 9; // CHANGE ME
+    public static final int kDriveMotorId = 0;
+    public static final int kTurningMotorId = 4;
+    public static final int kEncoderId = 0; // "CANCoder front left"
     public static final double kEncoderOffsetDegrees = 0.0; // Measure later
     public static final double kDriveDirection = 1.0;
   }
 
   public static final class FrontRight {
-    public static final int kDriveMotorId = 3; // CHANGE ME
-    public static final int kTurningMotorId = 4; // CHANGE ME
-    public static final int kEncoderId = 10; // CHANGE ME
+    public static final int kDriveMotorId = 2;
+    public static final int kTurningMotorId = 6;
+    public static final int kEncoderId = 2; // "CANCoder front right"
     public static final double kEncoderOffsetDegrees = 0.0; // Measure later
     public static final double kDriveDirection = 1.0;
   }
 
   public static final class BackLeft {
-    public static final int kDriveMotorId = 5; // CHANGE ME
-    public static final int kTurningMotorId = 6; // CHANGE ME
-    public static final int kEncoderId = 11; // CHANGE ME
+    public static final int kDriveMotorId = 3;
+    public static final int kTurningMotorId = 7;
+    public static final int kEncoderId = 3; // "CANCoder back left"
     public static final double kEncoderOffsetDegrees = 0.0; // Measure later
     public static final double kDriveDirection = 1.0;
   }
 
   public static final class BackRight {
-    public static final int kDriveMotorId = 7; // CHANGE ME
-    public static final int kTurningMotorId = 8; // CHANGE ME
-    public static final int kEncoderId = 12; // CHANGE ME
+    public static final int kDriveMotorId = 1;
+    public static final int kTurningMotorId = 5;
+    public static final int kEncoderId = 1; // "CANCoder back right"
     public static final double kEncoderOffsetDegrees = 0.0; // Measure later
     public static final double kDriveDirection = 1.0;
   }
@@ -78,6 +81,15 @@ public final class Constants {
   /** Fraction of the maximum speed the driver can use. Keep it low for the first tests. */
   public static final double kDriverSpeedLimit = 0.2;
 
+  /** How fast the driver can turn the robot, in degrees per second. */
+  public static final double kDriverTurnDegreesPerSecond = 60.0;
+
+  /** Slow mode (left trigger): fraction of the normal driving and turning speed. */
+  public static final double kSlowModeSpeed = 0.4;
+
+  /** How fast the driver can speed up or brake, in meters per second, every second. */
+  public static final double kMaxAcceleration = 6.0;
+
   // =====================================================================
   //  END OF ROBOT VALUES
   // =====================================================================
@@ -87,10 +99,6 @@ public final class Constants {
   /** Distance the robot moves for each drive motor rotation, in meters. */
   public static final double kDriveMetersPerMotorRotation =
       Math.PI * kWheelDiameterMeters / kDriveGearRatio;
-
-  /** Fastest rotation of the whole robot, in radians per second. */
-  public static final double kMaxRotationRadiansPerSecond =
-      kMaxSpeedMetersPerSecond / Math.hypot(kFrontToBackMeters / 2, kLeftToRightMeters / 2);
 
   // ---------- Simulation only (no effect on the real robot) ----------
 
@@ -113,6 +121,12 @@ public final class Constants {
 
   // ---------- Turning the whole robot ----------
 
+  /**
+   * What the right stick does. True: the robot faces where the stick points. False: pushing the
+   * stick sideways turns the robot, and it holds its direction when the stick is released.
+   */
+  public static final boolean kRightStickPointsDirection = true;
+
   /** Turning speed (radians per second) for each radian away from the target direction. */
   public static final double kPHeading = 4.0;
 
@@ -131,6 +145,6 @@ public final class Constants {
     public static final double kJoystickDeadband = 0.1;
 
     /** How far to push the right stick before the robot follows its direction (0 to 1). */
-    public static final double kHeadingStickThreshold = 0.5;
+    public static final double kHeadingStickThreshold = 0.1;
   }
 }
