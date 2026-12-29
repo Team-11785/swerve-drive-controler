@@ -26,6 +26,9 @@ public class Drivetrain extends SubsystemBase {
 
 	private static final double kLoopSeconds = 0.02;
 
+	/** Name of the switch on the dashboard. */
+	private static final String kSafetySwitch = "Safety";
+
 	// ---------- Modules ----------
 
 	private final SwerveModule m_frontLeft = new SwerveModule(
@@ -84,11 +87,13 @@ public class Drivetrain extends SubsystemBase {
 
 	// ---------- Constructor ----------
 
-	/** Creates the drivetrain and warns the driver if the IDs were not filled in. */
+	/** Creates the drivetrain and warns the driver if the safety is on. */
 	public Drivetrain() {
+		SmartDashboard.putBoolean(kSafetySwitch, RobotBase.isReal() && Constants.kSafetyOnAtStart);
+
 		if (!canDrive()) {
 			DriverStation.reportWarning(
-					"Driving is OFF: fill in Constants.java, then set kIdsAreSet to true", false);
+					"Safety is ON, so the robot can't drive. Check the IDs in Constants.java, then turn Safety off on the dashboard", false);
 		}
 
 		if (RobotBase.isSimulation()) {
@@ -128,7 +133,7 @@ public class Drivetrain extends SubsystemBase {
 	 * @param rotationSpeed radians per second, positive is counterclockwise
 	 */
 	public void drive(double forwardSpeed, double leftSpeed, double rotationSpeed) {
-		// Never move motors while the IDs are still placeholders
+		// Never move motors while the safety is on
 		if (!canDrive()) {
 			stop();
 			return;
@@ -162,9 +167,9 @@ public class Drivetrain extends SubsystemBase {
 		m_backRight.pointTo(Rotation2d.fromDegrees(45));
 	}
 
-	/** The real robot drives only after the IDs are set. The simulation can always drive. */
+	/** The robot drives only when the dashboard's Safety switch is off. If it's missing, it counts as on. */
 	private boolean canDrive() {
-		return Constants.kIdsAreSet || RobotBase.isSimulation();
+		return !SmartDashboard.getBoolean(kSafetySwitch, true);
 	}
 
 	/** Stops all the motors. */
@@ -207,6 +212,7 @@ public class Drivetrain extends SubsystemBase {
 	public void periodic() {
 		updateEstimatedPose();
 
+		SmartDashboard.putBoolean("Driving allowed", canDrive());
 		showWheel("Front left", m_frontLeft);
 		showWheel("Front right", m_frontRight);
 		showWheel("Back left", m_backLeft);
@@ -220,10 +226,12 @@ public class Drivetrain extends SubsystemBase {
 		m_field.getObject("SimulatedRobot").setPose(m_simulation.getPose());
 	}
 
-	/** Shows one wheel's angle in degrees, and if its CANcoder is connected. */
+	/** Shows one wheel's angle in degrees, and if its motors and CANcoder are connected. */
 	private void showWheel(String name, SwerveModule module) {
 		SmartDashboard.putNumber(name + " angle", getAngleDegrees(module));
 		SmartDashboard.putBoolean(name + " encoder connected", module.isEncoderConnected());
+		SmartDashboard.putBoolean(name + " drive motor connected", module.isDriveMotorConnected());
+		SmartDashboard.putBoolean(name + " steering motor connected", module.isTurningMotorConnected());
 	}
 
 	/** Describes the wheels for the swerve picture in Elastic. The names must stay exactly like this. */

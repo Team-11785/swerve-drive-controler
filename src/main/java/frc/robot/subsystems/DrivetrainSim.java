@@ -1,58 +1,58 @@
 package frc.robot.subsystems;
 
-import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.math.geometry.Translation2d;
+import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.networktables.DoubleArrayPublisher;
 import edu.wpi.first.networktables.IntegerPublisher;
 import edu.wpi.first.networktables.NetworkTableInstance;
-import edu.wpi.first.wpilibj.simulation.BatterySim;
-import edu.wpi.first.wpilibj.simulation.RoboRioSim;
 import frc.robot.Constants;
 import java.util.Random;
+import org.ironmaple.simulation.drivesims.COTS;
+import org.ironmaple.simulation.drivesims.SwerveDriveSimulation;
+import org.ironmaple.simulation.seasonspecific.evergreen.ArenaEvergreen;
+import org.team11785.starforge.swerve.DriveConfig;
+import org.team11785.starforge.swerve.sim.ChassisPhysics;
+import org.team11785.starforge.swerve.sim.MapleDrivetrainFactory;
+import org.team11785.starforge.swerve.sim.MapleDrivetrainSpec;
+import org.team11785.starforge.swerve.sim.SimulatedField;
+import org.team11785.starforge.swerve.sim.SteerMotorModel;
+import org.team11785.starforge.swerve.sim.SwerveModuleSimSpec;
+import org.team11785.starforge.swerve.steer.SteerControlSpec;
+import org.team11785.starforge.swerve.steer.SteerGains;
 
 /**
- * Pretends to be the whole robot on the floor. Used only in simulation.
+ * Pretends to be the whole robot on a field, with the physics from the team's Starforge library.
+ * Used only in simulation.
  *
- * <p>The robot has weight, so it needs time to speed up and stop. Each wheel can push only as hard as
- * its grip allows, and slips when the motors ask for more. The battery gets weaker under load.
- *
- * <p>Not simulated: walls, collisions, tipping, and weight moving between the wheels.
+ * <p>It simulates weight, friction, wheel grip and slipping, current limits, the battery, and
+ * hitting the walls. The field is empty.
  */
 class DrivetrainSim {
 
-	/** How well the wheels grip the floor. A guess: about 1.1 on carpet, 0.5 on a smooth floor. */
+	// ---------- Guesses. Measure them on the real robot. ----------
+
+	/** How well the wheels grip the floor: about 1.1 on carpet, 0.5 on a smooth floor. */
 	private static final double kTireGrip = 1.1;
 
+	/** Motor voltage lost to friction. */
+	private static final double kDriveFrictionVolts = 0.15;
+	private static final double kSteeringFrictionVolts = 0.15;
+
+	/** How hard it is to steer one wheel, in kg m^2. Below 0.005 the physics doesn't work. */
+	private static final double kSteeringInertia = 0.03;
+
+	/** Size of the robot's outside, for hitting walls. */
+	private static final double kRobotLengthMeters = Constants.kFrontToBackMeters + 0.2;
+	private static final double kRobotWidthMeters = Constants.kLeftToRightMeters + 0.2;
+
 	/** True: pretend the T265 is connected. False: the robot code must use only its wheels. */
-	private static final boolean kSimulateT265 = true;
+	private static final boolean kSimulateT265 = false;
 
-	/** Every 0.02 second loop is calculated in many small steps, because grip changes very fast. */
-	private static final int kStepsPerLoop = 40;
-	private static final double kStepSeconds = 0.02 / kStepsPerLoop;
+	// ---------- Physics ----------
 
-	/** The wheel reaches its full grip when it slides this fast, in meters per second. */
-	private static final double kFullGripSlideSpeed = 0.1;
-
-	/** The most one wheel can push, in newtons. */
-	private static final double kMaxPush = kTireGrip * Constants.kSimRobotMassKg * 9.81 / 4;
-
-	/** How hard it is to turn the robot, in kg m^2. A guess: a box 20 cm bigger than the wheels. */
-	private static final double kRobotInertia = Constants.kSimRobotMassKg / 12
-			* (Math.pow(Constants.kFrontToBackMeters + 0.2, 2)
-					+ Math.pow(Constants.kLeftToRightMeters + 0.2, 2));
-
-	/** Wheel positions from the center: front left, front right, back left, back right. */
-	private static final double[] kWheelForward = {
-		Constants.kFrontToBackMeters / 2, Constants.kFrontToBackMeters / 2,
-		-Constants.kFrontToBackMeters / 2, -Constants.kFrontToBackMeters / 2
-	};
-	private static final double[] kWheelLeft = {
-		Constants.kLeftToRightMeters / 2, -Constants.kLeftToRightMeters / 2,
-		Constants.kLeftToRightMeters / 2, -Constants.kLeftToRightMeters / 2
-	};
-
-	private final SwerveModuleSim[] m_modules;
+	private final SwerveDriveSimulation m_robot;
+	private final SimulatedField m_field;
 
 	// ---------- Simulated T265, the same data as the team's t265-bridge ----------
 
@@ -63,15 +63,6 @@ class DrivetrainSim {
 	private final Random m_random = new Random(0);
 	private final Pose2d m_start;
 
-	// ---------- Where the robot really is, on the field ----------
-
-	private double m_x;
-	private double m_y;
-	private double m_heading;
-	private double m_velocityX;
-	private double m_velocityY;
-	private double m_turnSpeed;
-
 	/**
 	 * Creates the simulated robot.
 	 *
@@ -80,79 +71,74 @@ class DrivetrainSim {
 	 */
 	DrivetrainSim(Pose2d start, SwerveModuleSim... modules) {
 		m_start = start;
-		m_x = start.getX();
-		m_y = start.getY();
-		m_heading = start.getRotation().getRadians();
-		m_modules = modules;
+		m_robot = MapleDrivetrainFactory.create(describeRobot(), start);
+		m_field = new SimulatedField(new ArenaEvergreen(false), m_robot);
+
+		for (int i = 0; i < modules.length; i++) {
+			modules[i].connect(m_robot.getModules()[i]);
+		}
 	}
 
 	/** Gets where the robot really is. The robot code can only estimate this. */
 	Pose2d getPose() {
-		return new Pose2d(m_x, m_y, new Rotation2d(MathUtil.angleModulus(m_heading)));
+		return m_robot.getSimulatedDriveTrainPose();
 	}
 
 	/** Moves the simulation forward by one loop. */
 	void update() {
-		double batteryVolts = RoboRioSim.getVInVoltage();
-		for (SwerveModuleSim module : m_modules) {
-			module.readMotors(batteryVolts);
-		}
-
-		for (int i = 0; i < kStepsPerLoop; i++) {
-			step();
-		}
-
-		double current = 0.0;
-		for (SwerveModuleSim module : m_modules) {
-			module.writeSensors();
-			current += module.getBatteryCurrent(batteryVolts);
-		}
-		RoboRioSim.setVInVoltage(BatterySim.calculateDefaultBatteryLoadedVoltage(current));
+		m_field.step();
 
 		if (kSimulateT265) {
 			writeCamera();
 		}
 	}
 
-	/** Calculates the push of every wheel, then moves the robot a tiny bit. */
-	private void step() {
-		double cos = Math.cos(m_heading);
-		double sin = Math.sin(m_heading);
-		double forceX = 0.0;
-		double forceY = 0.0;
-		double torque = 0.0;
+	/** Gives Starforge the robot's measurements from Constants. */
+	private static MapleDrivetrainSpec describeRobot() {
+		double forward = Constants.kFrontToBackMeters / 2;
+		double left = Constants.kLeftToRightMeters / 2;
+		double wheelRadius = Constants.kWheelDiameterMeters / 2;
+		DCMotor driveMotor = DCMotor.getKrakenX60(1);
+		DCMotor turningMotor = DCMotor.getKrakenX44(1);
 
-		for (int i = 0; i < m_modules.length; i++) {
-			// From the robot's center to the wheel, and the wheel's direction, on the field
-			double armX = kWheelForward[i] * cos - kWheelLeft[i] * sin;
-			double armY = kWheelForward[i] * sin + kWheelLeft[i] * cos;
-			double directionX = Math.cos(m_heading + m_modules[i].getSteeringAngle());
-			double directionY = Math.sin(m_heading + m_modules[i].getSteeringAngle());
+		DriveConfig drive = new DriveConfig(
+				new Translation2d[] {
+					new Translation2d(forward, left),
+					new Translation2d(forward, -left),
+					new Translation2d(-forward, left),
+					new Translation2d(-forward, -left)
+				},
+				wheelRadius,
+				Constants.kDriveGearRatio,
+				Constants.kDriveMotorCurrentLimit,
+				Constants.kMaxSpeedMetersPerSecond);
 
-			// How the bottom of the wheel slides on the floor
-			double wheelSpeed = m_modules[i].getWheelSpeed();
-			double slideX = m_velocityX - m_turnSpeed * armY - wheelSpeed * directionX;
-			double slideY = m_velocityY + m_turnSpeed * armX - wheelSpeed * directionY;
+		SwerveModuleSimSpec module = new SwerveModuleSimSpec(
+				driveMotor,
+				turningMotor,
+				Constants.kDriveGearRatio,
+				Constants.kSimTurningGearRatio,
+				kDriveFrictionVolts,
+				kSteeringFrictionVolts,
+				wheelRadius,
+				Constants.kDriveMotorCurrentLimit,
+				Constants.kTurningMotorCurrentLimit);
 
-			// The floor pushes against the slide, but only up to the maximum grip
-			double grip = kMaxPush / Math.max(Math.hypot(slideX, slideY), kFullGripSlideSpeed);
-			double pushX = -slideX * grip;
-			double pushY = -slideY * grip;
+		// Starforge can steer the wheels too, but here our own SwerveModule does it
+		SteerControlSpec notUsed = new SteerControlSpec(
+				new SteerGains(0, 0, 0, 0, 0),
+				null,
+				new SteerMotorModel(turningMotor, Constants.kSimTurningGearRatio)
+						.expectedKvVoltsPerRotPerSec());
 
-			forceX += pushX;
-			forceY += pushY;
-			torque += armX * pushY - armY * pushX;
+		ChassisPhysics chassis = new ChassisPhysics(
+				Constants.kSimRobotMassKg,
+				kRobotLengthMeters,
+				kRobotWidthMeters,
+				kTireGrip,
+				kSteeringInertia);
 
-			// The wheel feels the same push in the opposite direction
-			m_modules[i].update(-(pushX * directionX + pushY * directionY), kStepSeconds);
-		}
-
-		m_velocityX += forceX / Constants.kSimRobotMassKg * kStepSeconds;
-		m_velocityY += forceY / Constants.kSimRobotMassKg * kStepSeconds;
-		m_turnSpeed += torque / kRobotInertia * kStepSeconds;
-		m_x += m_velocityX * kStepSeconds;
-		m_y += m_velocityY * kStepSeconds;
-		m_heading += m_turnSpeed * kStepSeconds;
+		return new MapleDrivetrainSpec(drive, module, notUsed, chassis, 0.0, COTS.ofPigeon2());
 	}
 
 	/** Sends the robot's movement since the start, with a little noise like a real camera. */

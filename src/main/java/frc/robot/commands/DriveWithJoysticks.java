@@ -35,6 +35,9 @@ public class DriveWithJoysticks extends Command {
 	/** The speed we are asking for now, in meters per second on the field. */
 	private Translation2d m_velocity = Translation2d.kZero;
 
+	/** The turning speed we are asking for now, in radians per second. */
+	private double m_turnSpeed = 0.0;
+
 	private int m_loopsSinceTurning = kLoopsBeforeHolding;
 
 	/**
@@ -59,6 +62,7 @@ public class DriveWithJoysticks extends Command {
 		m_headingController.reset();
 		m_targetHeading = m_drivetrain.getHeading();
 		m_velocity = Translation2d.kZero;
+		m_turnSpeed = 0.0;
 		m_loopsSinceTurning = kLoopsBeforeHolding;
 	}
 
@@ -73,8 +77,9 @@ public class DriveWithJoysticks extends Command {
 		double turnSpeed = Constants.kRightStickPointsDirection
 				? turnTowardStick(maxTurnSpeed)
 				: turnWithStick(maxTurnSpeed);
+		updateTurnSpeed(turnSpeed);
 
-		m_drivetrain.driveFieldRelative(m_velocity.getX(), m_velocity.getY(), turnSpeed);
+		m_drivetrain.driveFieldRelative(m_velocity.getX(), m_velocity.getY(), m_turnSpeed);
 	}
 
 	/** Stops the robot when the command ends. */
@@ -121,13 +126,38 @@ public class DriveWithJoysticks extends Command {
 
 	// ---------- Turning ----------
 
-	/** Turns to face the direction the right stick points, and keeps facing it after release. */
+	/** Starts turning gently. Slowing down and stopping are immediate, so the robot stays accurate. */
+	private void updateTurnSpeed(double target) {
+		boolean sameDirection = target * m_turnSpeed > 0.0;
+		double currentSpeed = sameDirection ? Math.abs(m_turnSpeed) : 0.0;
+		double maxChange = Math.toRadians(Constants.kDriverTurnAcceleration) * kLoopSeconds;
+
+		m_turnSpeed = Math.copySign(Math.min(Math.abs(target), currentSpeed + maxChange), target);
+	}
+
+	/** Turns to face the direction the right stick points. Stops turning when the stick is released. */
 	private double turnTowardStick(double maxTurnSpeed) {
 		double stickForward = -m_controller.getRightY();
 		double stickLeft = -m_controller.getRightX();
 
 		if (Math.hypot(stickForward, stickLeft) > OperatorConstants.kHeadingStickThreshold) {
-			m_targetHeading = new Rotation2d(stickForward, stickLeft);
+			Rotation2d stickDirection = new Rotation2d(stickForward, stickLeft);
+
+			// Ignore small thumb movements, so the robot doesn't twitch
+			double change = Math.abs(stickDirection.minus(m_targetHeading).getDegrees());
+			if (change > OperatorConstants.kHeadingStickWobbleDegrees) {
+				m_targetHeading = stickDirection;
+			}
+
+			m_loopsSinceTurning = 0;
+			return holdHeading(maxTurnSpeed);
+		}
+
+		// Released: stop first, then hold the direction where the robot stopped
+		m_loopsSinceTurning++;
+		if (m_loopsSinceTurning < kLoopsBeforeHolding) {
+			m_targetHeading = m_drivetrain.getHeading();
+			return 0.0;
 		}
 
 		return holdHeading(maxTurnSpeed);

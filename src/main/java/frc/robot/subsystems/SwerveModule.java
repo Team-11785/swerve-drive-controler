@@ -5,11 +5,15 @@ import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.RobotBase;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.Constants;
 import com.ctre.phoenix6.CANBus;
+import com.ctre.phoenix6.StatusCode;
+import com.ctre.phoenix6.configs.CANcoderConfiguration;
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.hardware.CANcoder;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.NeutralModeValue;
@@ -69,9 +73,8 @@ public class SwerveModule extends SubsystemBase {
 		m_driveMotor = new TalonFX(driveMotorChannel, new CANBus(Constants.kCanBusName));
 		m_turningMotor = new TalonFX(turningMotorChannel, new CANBus(Constants.kCanBusName));
 
-		// Brake mode: the motors resist movement when they are not powered
-		m_driveMotor.setNeutralMode(NeutralModeValue.Brake);
-		m_turningMotor.setNeutralMode(NeutralModeValue.Brake);
+		setUpMotor(m_driveMotor, Constants.kDriveMotorCurrentLimit, Constants.kDriveBatteryCurrentLimit);
+		setUpMotor(m_turningMotor, Constants.kTurningMotorCurrentLimit, Constants.kTurningBatteryCurrentLimit);
 
 		// Module settings
 		this.turningMotorOffsetRadians = turningMotorOffsetRadians;
@@ -79,6 +82,7 @@ public class SwerveModule extends SubsystemBase {
 
 		// Turning encoder
 		m_turningEncoder = new CANcoder(encoderId, new CANBus(Constants.kCanBusName));
+		warnIfFailed(m_turningEncoder.getConfigurator().apply(new CANcoderConfiguration()), "encoder", encoderId);
 
 		// Angles wrap around, so let the PID take the shortest path across the -PI/PI boundary
 		m_turningPIDController.enableContinuousInput(-Math.PI, Math.PI);
@@ -86,6 +90,34 @@ public class SwerveModule extends SubsystemBase {
 		if (RobotBase.isSimulation()) {
 			m_simulation = new SwerveModuleSim(
 					m_driveMotor, m_turningMotor, m_turningEncoder, turningMotorOffsetRadians, driveMotorGain);
+		}
+	}
+
+	/**
+	 * Replaces all the settings saved inside the motor, because another program may have changed them.
+	 * Also makes its measured position start at 0.
+	 */
+	private static void setUpMotor(TalonFX motor, double motorAmps, double batteryAmps) {
+		TalonFXConfiguration settings = new TalonFXConfiguration();
+
+		// Brake mode: the motor resists movement when it is not powered
+		settings.MotorOutput.NeutralMode = NeutralModeValue.Brake;
+
+		// In simulation, SwerveModuleSim calculates these limits instead
+		settings.CurrentLimits.StatorCurrentLimitEnable = RobotBase.isReal();
+		settings.CurrentLimits.StatorCurrentLimit = motorAmps;
+		settings.CurrentLimits.SupplyCurrentLimitEnable = RobotBase.isReal();
+		settings.CurrentLimits.SupplyCurrentLimit = batteryAmps;
+
+		warnIfFailed(motor.getConfigurator().apply(settings), "motor", motor.getDeviceID());
+		motor.setPosition(0.0);
+	}
+
+	/** Shows a warning in the Driver Station if a device did not accept its settings. */
+	private static void warnIfFailed(StatusCode result, String device, int id) {
+		if (!result.isOK()) {
+			DriverStation.reportWarning(
+					"Can't set up " + device + " ID " + id + ": " + result.getName() + ". Check its power, CAN wires and ID.", false);
 		}
 	}
 
@@ -131,6 +163,16 @@ public class SwerveModule extends SubsystemBase {
 		return m_turningEncoder.isConnected();
 	}
 
+	/** Checks if the drive motor is sending data. */
+	public boolean isDriveMotorConnected() {
+		return m_driveMotor.isConnected();
+	}
+
+	/** Checks if the turning motor is sending data. */
+	public boolean isTurningMotorConnected() {
+		return m_turningMotor.isConnected();
+	}
+
 	/** Gets the measured wheel speed, in meters per second. */
 	private double getDriveSpeedMetersPerSecond() {
 		// Phoenix 6 returns motor rotations per second. The gain corrects a reversed motor.
@@ -173,14 +215,23 @@ public class SwerveModule extends SubsystemBase {
 	public void setDesiredState(SwerveModuleState desiredState) {
 		SwerveModuleState state = desiredState;
 
+		// Without its angle, the wheel could spin around without stopping
+		if (!isEncoderConnected()) {
+			stop();
+			return;
+		}
+
 		// Prevent jittering at very low speeds
 		if (Math.abs(state.speedMetersPerSecond) < 0.001) {
 			stop();
 			return;
 		}
-		if (Math.abs(state.speedMetersPerSecond) > Constants.kMaxSpeedMetersPerSecond) {
-			state.speedMetersPerSecond = Constants.kMaxSpeedMetersPerSecond;
-		}
+
+		// Limit the speed, forward and backward
+		state.speedMetersPerSecond = MathUtil.clamp(
+				state.speedMetersPerSecond,
+				-Constants.kMaxSpeedMetersPerSecond,
+				Constants.kMaxSpeedMetersPerSecond);
 
 		// Reverse the wheel instead of turning it more than 90 degrees
 		final Rotation2d currentAngle = new Rotation2d(getTurningEncoderRadians());
@@ -209,6 +260,11 @@ public class SwerveModule extends SubsystemBase {
 	 * @param angle the direction of the wheel, or its opposite if that is closer
 	 */
 	public void pointTo(Rotation2d angle) {
+		if (!isEncoderConnected()) {
+			stop();
+			return;
+		}
+
 		SwerveModuleState state = new SwerveModuleState(0.0, angle);
 		state.optimize(new Rotation2d(getTurningEncoderRadians()));
 
@@ -218,9 +274,10 @@ public class SwerveModule extends SubsystemBase {
 
 	/** Turns the wheel toward an angle, using PID correction for the angle error. */
 	private void turnWheelTo(Rotation2d angle) {
-		final double turnOutput = m_turningPIDController.calculate(
-				getTurningEncoderRadians(),
-				angle.getRadians());
+		final double turnOutput = MathUtil.clamp(
+				m_turningPIDController.calculate(getTurningEncoderRadians(), angle.getRadians()),
+				-Constants.kSteeringPowerLimit,
+				Constants.kSteeringPowerLimit);
 
 		m_turningMotor.set(turnOutput * Constants.kTurningDirection);
 	}

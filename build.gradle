@@ -52,7 +52,14 @@ def includeDesktopSupport = true
 
 // Defining my dependencies. In this case, WPILib (+ friends), and vendor libraries.
 // Also defines JUnit 5.
+// The team's Starforge library, installed on this computer (see its README: publishToMavenLocal).
+// Used for the simulation.
+repositories {
+    mavenLocal()
+}
+
 dependencies {
+    implementation "org.team11785.starforge:starforge-lib:0.1.0-SNAPSHOT"
     annotationProcessor wpi.java.deps.wpilibAnnotations()
     implementation wpi.java.deps.wpilib()
     implementation wpi.java.vendor.java()

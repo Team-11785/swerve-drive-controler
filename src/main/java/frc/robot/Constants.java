@@ -11,8 +11,12 @@ package frc.robot;
  */
 public final class Constants {
 
-  /** Set to true only after all the IDs below are correct. The robot won't drive before. */
-  public static final boolean kIdsAreSet = false;
+  /**
+   * The "Safety" switch on the dashboard: while it is on, the robot can't drive. This is its position
+   * every time the real robot starts. Turn it off on the dashboard only after all the IDs below are
+   * correct. In simulation it starts off.
+   */
+  public static final boolean kSafetyOnAtStart = true;
 
   /** Name of the CAN bus: "rio" for the roboRIO, or the CANivore's name. */
   public static final String kCanBusName = "rio";
@@ -82,7 +86,16 @@ public final class Constants {
   public static final double kDriverSpeedLimit = 0.2;
 
   /** How fast the driver can turn the robot, in degrees per second. */
-  public static final double kDriverTurnDegreesPerSecond = 60.0;
+  public static final double kDriverTurnDegreesPerSecond = 30.0;
+
+  /** How gently a turn starts: degrees per second added every second. Lower is smoother. */
+  public static final double kDriverTurnAcceleration = 60.0;
+
+  /**
+   * How much of the turning motors' power may be used to steer the wheels, from 0 to 1. 0.15 steers
+   * about 300 degrees per second. A Kraken X44 at full power can do about 1800.
+   */
+  public static final double kSteeringPowerLimit = 0.15;
 
   /** Slow mode (left trigger): fraction of the normal driving and turning speed. */
   public static final double kSlowModeSpeed = 0.4;
@@ -94,6 +107,15 @@ public final class Constants {
   //  END OF ROBOT VALUES
   // =====================================================================
 
+  // ---------- Current limits, in amps ----------
+  // They protect the motors and stop the battery voltage from dropping too low.
+  // Motor: how hard it can push. Battery: how much it can take from the battery.
+
+  public static final double kDriveMotorCurrentLimit = 60.0;
+  public static final double kDriveBatteryCurrentLimit = 40.0;
+  public static final double kTurningMotorCurrentLimit = 40.0;
+  public static final double kTurningBatteryCurrentLimit = 20.0;
+
   // ---------- Calculated automatically, do not change ----------
 
   /** Distance the robot moves for each drive motor rotation, in meters. */
@@ -102,8 +124,12 @@ public final class Constants {
 
   // ---------- Simulation only (no effect on the real robot) ----------
 
-  /** Robot weight with battery and bumpers, in kilograms. */
-  public static final double kSimRobotMassKg = 50.0;
+  /**
+   * Robot weight with battery, without bumpers, in kilograms. Added up from the parts: modules with
+   * motors 10.7, battery 5.9, PDP 0.6, roboRIO 0.3. Guesses: frame 2.5, wires and small parts 2.
+   * Replace it after weighing the robot.
+   */
+  public static final double kSimRobotMassKg = 22.0;
 
   /** Turning motor rotations for one full turn of the module. SDS MK5n. */
   public static final double kSimTurningGearRatio = 287.0 / 11.0;
@@ -145,6 +171,9 @@ public final class Constants {
     public static final double kJoystickDeadband = 0.1;
 
     /** How far to push the right stick before the robot follows its direction (0 to 1). */
-    public static final double kHeadingStickThreshold = 0.1;
+    public static final double kHeadingStickThreshold = 0.7;
+
+    /** Right stick movement smaller than this, in degrees, is ignored: a thumb is never steady. */
+    public static final double kHeadingStickWobbleDegrees = 6.0;
   }
 }
