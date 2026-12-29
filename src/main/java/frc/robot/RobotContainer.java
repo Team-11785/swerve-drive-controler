@@ -39,6 +39,10 @@ public class RobotContainer {
 
     // Hold X: turn the wheels into an X, so the robot is hard to push
     m_driverController.x().whileTrue(m_drivetrain.run(m_drivetrain::lockWheels));
+
+    // Y: turn Safety on or off, same as the switch on the dashboard
+    m_driverController.y().onTrue(
+        m_drivetrain.runOnce(m_drivetrain::toggleSafety).ignoringDisable(true));
   }
 
   /**

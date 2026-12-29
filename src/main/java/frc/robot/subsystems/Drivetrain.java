@@ -54,7 +54,7 @@ public class Drivetrain extends SubsystemBase {
 
 	private final SwerveModule m_backRight = new SwerveModule(
 			BackRight.kDriveMotorId,
-			BackRight.kTurningMotorId,
+			BackRight.kTurningMotorId,//TODO switch these two IDs or find why they get switched in the commends and also scrow in the turning motor 
 			BackRight.kEncoderId,
 			Math.toRadians(BackRight.kEncoderOffsetDegrees),
 			BackRight.kDriveDirection);
@@ -170,6 +170,11 @@ public class Drivetrain extends SubsystemBase {
 	/** The robot drives only when the dashboard's Safety switch is off. If it's missing, it counts as on. */
 	private boolean canDrive() {
 		return !SmartDashboard.getBoolean(kSafetySwitch, true);
+	}
+
+	/** Turns Safety on if it's off, or off if it's on. The dashboard switch moves too. */
+	public void toggleSafety() {
+		SmartDashboard.putBoolean(kSafetySwitch, canDrive());
 	}
 
 	/** Stops all the motors. */

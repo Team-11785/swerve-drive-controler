@@ -82,7 +82,6 @@ public class SwerveModule extends SubsystemBase {
 
 		// Turning encoder
 		m_turningEncoder = new CANcoder(encoderId, new CANBus(Constants.kCanBusName));
-		warnIfFailed(m_turningEncoder.getConfigurator().apply(new CANcoderConfiguration()), "encoder", encoderId);
 
 		// Angles wrap around, so let the PID take the shortest path across the -PI/PI boundary
 		m_turningPIDController.enableContinuousInput(-Math.PI, Math.PI);
