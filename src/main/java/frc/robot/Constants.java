@@ -31,7 +31,7 @@ public final class Constants {
   public static final class FrontLeft {
     public static final int kDriveMotorId = 0;
     public static final int kTurningMotorId = 4;
-    public static final int kEncoderId = 0; // "CANCoder front left"
+    public static final int kEncoderId = 2; // "CANCoder front left"
     public static final double kEncoderOffsetDegrees = 0.0; // Measure later
     public static final double kDriveDirection = 1.0;
   }
@@ -39,7 +39,7 @@ public final class Constants {
   public static final class FrontRight {
     public static final int kDriveMotorId = 2;
     public static final int kTurningMotorId = 6;
-    public static final int kEncoderId = 2; // "CANCoder front right"
+    public static final int kEncoderId = 3; // "CANCoder front right"
     public static final double kEncoderOffsetDegrees = 0.0; // Measure later
     public static final double kDriveDirection = 1.0;
   }
@@ -47,7 +47,7 @@ public final class Constants {
   public static final class BackLeft {
     public static final int kDriveMotorId = 3;
     public static final int kTurningMotorId = 7;
-    public static final int kEncoderId = 3; // "CANCoder back left"
+    public static final int kEncoderId = 1; // "CANCoder back left"
     public static final double kEncoderOffsetDegrees = 0.0; // Measure later
     public static final double kDriveDirection = 1.0;
   }
@@ -55,7 +55,7 @@ public final class Constants {
   public static final class BackRight {
     public static final int kDriveMotorId = 1;
     public static final int kTurningMotorId = 5;
-    public static final int kEncoderId = 1; // "CANCoder back right"
+    public static final int kEncoderId = 0; // "CANCoder back right"
     public static final double kEncoderOffsetDegrees = 0.0; // Measure later
     public static final double kDriveDirection = 1.0;
   }
