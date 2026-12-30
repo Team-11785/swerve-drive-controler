@@ -5,6 +5,8 @@ import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
+import edu.wpi.first.util.datalog.FloatLogEntry;
+import edu.wpi.first.wpilibj.DataLogManager;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.RobotBase;
 import edu.wpi.first.wpilibj2.command.Command;
@@ -51,11 +53,24 @@ public class SwerveModule extends SubsystemBase {
 	private final PIDController m_turningPIDController =
 			new PIDController(Constants.kPModuleTurningController, 0, 0.0001);
 
+	// ---------- Recording ----------
+
+	private final MotorRecorder m_driveRecorder;
+	private final MotorRecorder m_turningRecorder;
+	private final FloatLogEntry m_angleLog;
+	private final FloatLogEntry m_targetAngleLog;
+	private final FloatLogEntry m_targetSpeedLog;
+
+	/** The last power sent to each motor, from -1.0 to 1.0. */
+	private double m_drivePower = 0.0;
+	private double m_turningPower = 0.0;
+
 	// ---------- Constructor ----------
 
 	/**
 	 * Creates a swerve module and configures its motors and sensors.
 	 *
+	 * @param name the wheel's name in the recording, for example "Back right"
 	 * @param driveMotorChannel CAN ID of the drive motor
 	 * @param turningMotorChannel CAN ID of the turning motor
 	 * @param encoderId CAN ID of the turning encoder
@@ -63,6 +78,7 @@ public class SwerveModule extends SubsystemBase {
 	 * @param driveMotorGain drive direction: 1.0 is normal, -1.0 reverses the motor
 	 */
 	public SwerveModule(
+			String name,
 			int driveMotorChannel,
 			int turningMotorChannel,
 			int encoderId,
@@ -82,6 +98,13 @@ public class SwerveModule extends SubsystemBase {
 
 		// Turning encoder
 		m_turningEncoder = new CANcoder(encoderId, new CANBus(Constants.kCanBusName));
+
+		// Recording
+		m_driveRecorder = new MotorRecorder(m_driveMotor, name + " drive");
+		m_turningRecorder = new MotorRecorder(m_turningMotor, name + " turning");
+		m_angleLog = new FloatLogEntry(DataLogManager.getLog(), "Wheels/" + name + "/Angle");
+		m_targetAngleLog = new FloatLogEntry(DataLogManager.getLog(), "Wheels/" + name + "/Target angle");
+		m_targetSpeedLog = new FloatLogEntry(DataLogManager.getLog(), "Wheels/" + name + "/Target speed");
 
 		// Angles wrap around, so let the PID take the shortest path across the -PI/PI boundary
 		m_turningPIDController.enableContinuousInput(-Math.PI, Math.PI);
@@ -248,8 +271,9 @@ public class SwerveModule extends SubsystemBase {
 		final double driveFeedForward = state.speedMetersPerSecond / Constants.kMaxSpeedMetersPerSecond;
 
 		// Send the outputs to the motors (-1.0 is full reverse, 1.0 is full forward)
-		m_driveMotor.set(
-				MathUtil.clamp((driveOutput + driveFeedForward) * m_driveMotorGain, -1.0, 1.0));
+		m_drivePower = MathUtil.clamp((driveOutput + driveFeedForward) * m_driveMotorGain, -1.0, 1.0);
+		m_driveMotor.set(m_drivePower);
+		m_targetSpeedLog.update((float) state.speedMetersPerSecond);
 		turnWheelTo(state.angle);
 	}
 
@@ -267,7 +291,9 @@ public class SwerveModule extends SubsystemBase {
 		SwerveModuleState state = new SwerveModuleState(0.0, angle);
 		state.optimize(new Rotation2d(getTurningEncoderRadians()));
 
+		m_drivePower = 0.0;
 		m_driveMotor.stopMotor();
+		m_targetSpeedLog.update(0.0f);
 		turnWheelTo(state.angle);
 	}
 
@@ -278,20 +304,28 @@ public class SwerveModule extends SubsystemBase {
 				-Constants.kSteeringPowerLimit,
 				Constants.kSteeringPowerLimit);
 
-		m_turningMotor.set(turnOutput * Constants.kTurningDirection);
+		m_turningPower = turnOutput * Constants.kTurningDirection;
+		m_turningMotor.set(m_turningPower);
+		m_targetAngleLog.update((float) MathUtil.inputModulus(angle.getDegrees(), 0.0, 360.0));
 	}
 
 	/** Stops both motors. */
 	public void stop() {
+		m_drivePower = 0.0;
+		m_turningPower = 0.0;
+		m_targetSpeedLog.update(0.0f);
 		m_driveMotor.stopMotor();
 		m_turningMotor.stopMotor();
 	}
 
 	// ---------- Periodic ----------
 
-	/** Runs once per scheduler loop. */
+	/** Records both motors and the wheel's angle. Runs once per scheduler loop. */
 	@Override
 	public void periodic() {
+		m_driveRecorder.record(m_drivePower);
+		m_turningRecorder.record(m_turningPower);
+		m_angleLog.update((float) Math.toDegrees(getTurningEncoderRadians()));
 	}
 
 	/** Gets the simulated hardware, for DrivetrainSim. Null on the real robot. */

@@ -32,6 +32,7 @@ public class Drivetrain extends SubsystemBase {
 	// ---------- Modules ----------
 
 	private final SwerveModule m_frontLeft = new SwerveModule(
+			"Front left",
 			FrontLeft.kDriveMotorId,
 			FrontLeft.kTurningMotorId,
 			FrontLeft.kEncoderId,
@@ -39,6 +40,7 @@ public class Drivetrain extends SubsystemBase {
 			FrontLeft.kDriveDirection);
 
 	private final SwerveModule m_frontRight = new SwerveModule(
+			"Front right",
 			FrontRight.kDriveMotorId,
 			FrontRight.kTurningMotorId,
 			FrontRight.kEncoderId,
@@ -46,6 +48,7 @@ public class Drivetrain extends SubsystemBase {
 			FrontRight.kDriveDirection);
 
 	private final SwerveModule m_backLeft = new SwerveModule(
+			"Back left",
 			BackLeft.kDriveMotorId,
 			BackLeft.kTurningMotorId,
 			BackLeft.kEncoderId,
@@ -53,8 +56,9 @@ public class Drivetrain extends SubsystemBase {
 			BackLeft.kDriveDirection);
 
 	private final SwerveModule m_backRight = new SwerveModule(
+			"Back right",
 			BackRight.kDriveMotorId,
-			BackRight.kTurningMotorId,//TODO switch these two IDs or find why they get switched in the commends and also scrow in the turning motor 
+			BackRight.kTurningMotorId, // TODO reassign all IDs
 			BackRight.kEncoderId,
 			Math.toRadians(BackRight.kEncoderOffsetDegrees),
 			BackRight.kDriveDirection);
@@ -78,7 +82,9 @@ public class Drivetrain extends SubsystemBase {
 	/** The camera's last direction. Null when the camera is not working. */
 	private Rotation2d m_lastGyroYaw = null;
 
-	/** Estimated from the wheels, so it slowly becomes less accurate when they slip. */
+	/**
+	 * Estimated from the wheels, so it slowly becomes less accurate when they slip.
+	 */
 	private Pose2d m_estimatedPose = new Pose2d(3.0, 4.0, Rotation2d.kZero);
 	private SwerveModulePosition[] m_lastPositions = getModulePositions();
 
@@ -93,7 +99,8 @@ public class Drivetrain extends SubsystemBase {
 
 		if (!canDrive()) {
 			DriverStation.reportWarning(
-					"Safety is ON, so the robot can't drive. Check the IDs in Constants.java, then turn Safety off on the dashboard", false);
+					"Safety is ON, so the robot can't drive. Check the IDs in Constants.java, then turn Safety off on the dashboard",
+					false);
 		}
 
 		if (RobotBase.isSimulation()) {
@@ -114,8 +121,8 @@ public class Drivetrain extends SubsystemBase {
 	/**
 	 * Drives relative to the field, no matter where the robot is facing.
 	 *
-	 * @param awaySpeed meters per second, positive is away from the driver
-	 * @param leftSpeed meters per second, positive is the driver's left
+	 * @param awaySpeed     meters per second, positive is away from the driver
+	 * @param leftSpeed     meters per second, positive is the driver's left
 	 * @param rotationSpeed radians per second, positive is counterclockwise
 	 */
 	public void driveFieldRelative(double awaySpeed, double leftSpeed, double rotationSpeed) {
@@ -128,8 +135,8 @@ public class Drivetrain extends SubsystemBase {
 	/**
 	 * Drives relative to the front of the robot.
 	 *
-	 * @param forwardSpeed meters per second, positive is forward
-	 * @param leftSpeed meters per second, positive is left
+	 * @param forwardSpeed  meters per second, positive is forward
+	 * @param leftSpeed     meters per second, positive is left
 	 * @param rotationSpeed radians per second, positive is counterclockwise
 	 */
 	public void drive(double forwardSpeed, double leftSpeed, double rotationSpeed) {
@@ -154,7 +161,10 @@ public class Drivetrain extends SubsystemBase {
 		m_backRight.setDesiredState(states[3]);
 	}
 
-	/** Turns the wheels into an X, so the robot is hard to push. Call this repeatedly. */
+	/**
+	 * Turns the wheels into an X, so the robot is hard to push. Call this
+	 * repeatedly.
+	 */
 	public void lockWheels() {
 		if (!canDrive()) {
 			stop();
@@ -167,12 +177,18 @@ public class Drivetrain extends SubsystemBase {
 		m_backRight.pointTo(Rotation2d.fromDegrees(45));
 	}
 
-	/** The robot drives only when the dashboard's Safety switch is off. If it's missing, it counts as on. */
+	/**
+	 * The robot drives only when the dashboard's Safety switch is off. If it's
+	 * missing, it counts as on.
+	 */
 	private boolean canDrive() {
 		return !SmartDashboard.getBoolean(kSafetySwitch, true);
 	}
 
-	/** Turns Safety on if it's off, or off if it's on. The dashboard switch moves too. */
+	/**
+	 * Turns Safety on if it's off, or off if it's on. The dashboard switch moves
+	 * too.
+	 */
 	public void toggleSafety() {
 		SmartDashboard.putBoolean(kSafetySwitch, canDrive());
 	}
@@ -186,7 +202,8 @@ public class Drivetrain extends SubsystemBase {
 	}
 
 	/**
-	 * Gets the direction the robot is facing. 0 is the direction it faced when the code started, or
+	 * Gets the direction the robot is facing. 0 is the direction it faced when the
+	 * code started, or
 	 * when resetHeading() was last called.
 	 *
 	 * @return the heading, positive is counterclockwise (left)
@@ -195,18 +212,24 @@ public class Drivetrain extends SubsystemBase {
 		return m_estimatedPose.getRotation();
 	}
 
-	/** Makes the direction the robot is facing now the new 0, which means away from the driver. */
+	/**
+	 * Makes the direction the robot is facing now the new 0, which means away from
+	 * the driver.
+	 */
 	public void resetHeading() {
 		m_estimatedPose = new Pose2d(m_estimatedPose.getTranslation(), Rotation2d.kZero);
 	}
 
-	/** Gets the distance and angle of every wheel, in the same order as m_kinematics. */
+	/**
+	 * Gets the distance and angle of every wheel, in the same order as
+	 * m_kinematics.
+	 */
 	private SwerveModulePosition[] getModulePositions() {
 		return new SwerveModulePosition[] {
-			m_frontLeft.getPosition(),
-			m_frontRight.getPosition(),
-			m_backLeft.getPosition(),
-			m_backRight.getPosition()
+				m_frontLeft.getPosition(),
+				m_frontRight.getPosition(),
+				m_backLeft.getPosition(),
+				m_backRight.getPosition()
 		};
 	}
 
@@ -224,14 +247,20 @@ public class Drivetrain extends SubsystemBase {
 		showWheel("Back right", m_backRight);
 	}
 
-	/** Moves the simulated robot and shows where it really is. Runs only in simulation. */
+	/**
+	 * Moves the simulated robot and shows where it really is. Runs only in
+	 * simulation.
+	 */
 	@Override
 	public void simulationPeriodic() {
 		m_simulation.update();
 		m_field.getObject("SimulatedRobot").setPose(m_simulation.getPose());
 	}
 
-	/** Shows one wheel's angle in degrees, and if its motors and CANcoder are connected. */
+	/**
+	 * Shows one wheel's angle in degrees, and if its motors and CANcoder are
+	 * connected.
+	 */
 	private void showWheel(String name, SwerveModule module) {
 		SmartDashboard.putNumber(name + " angle", getAngleDegrees(module));
 		SmartDashboard.putBoolean(name + " encoder connected", module.isEncoderConnected());
@@ -239,7 +268,10 @@ public class Drivetrain extends SubsystemBase {
 		SmartDashboard.putBoolean(name + " steering motor connected", module.isTurningMotorConnected());
 	}
 
-	/** Describes the wheels for the swerve picture in Elastic. The names must stay exactly like this. */
+	/**
+	 * Describes the wheels for the swerve picture in Elastic. The names must stay
+	 * exactly like this.
+	 */
 	private void describeSwervePicture(SendableBuilder builder) {
 		builder.setSmartDashboardType("SwerveDrive");
 		describeWheel(builder, "Front Left", m_frontLeft);
@@ -260,7 +292,8 @@ public class Drivetrain extends SubsystemBase {
 	}
 
 	/**
-	 * Calculates where the robot is and shows it on the field map. The wheels measure the distance. The
+	 * Calculates where the robot is and shows it on the field map. The wheels
+	 * measure the distance. The
 	 * T265 measures the turning, or the wheels do when it is not working.
 	 */
 	private void updateEstimatedPose() {

@@ -4,6 +4,10 @@
 
 package frc.robot;
 
+import edu.wpi.first.util.datalog.FloatLogEntry;
+import edu.wpi.first.wpilibj.DataLogManager;
+import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.RobotController;
 import edu.wpi.first.wpilibj.TimedRobot;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
@@ -18,11 +22,20 @@ public class Robot extends TimedRobot {
 
   private final RobotContainer m_robotContainer;
 
+  private final FloatLogEntry m_batteryLog;
+
   /**
    * This function is run when the robot is first started up and should be used for any
    * initialization code.
    */
   public Robot() {
+    // Record the dashboard, the controller, and if the robot is enabled. The motors record
+    // themselves in MotorRecorder. Open the file in AdvantageScope.
+    DataLogManager.start();
+    DataLogManager.logConsoleOutput(true);
+    DriverStation.startDataLog(DataLogManager.getLog());
+    m_batteryLog = new FloatLogEntry(DataLogManager.getLog(), "Battery volts");
+
     // Instantiate our RobotContainer.  This will perform all our button bindings, and put our
     // autonomous chooser on the dashboard.
     m_robotContainer = new RobotContainer();
@@ -42,6 +55,8 @@ public class Robot extends TimedRobot {
     // and running subsystem periodic() methods.  This must be called from the robot's periodic
     // block in order for anything in the Command-based framework to work.
     CommandScheduler.getInstance().run();
+
+    m_batteryLog.update((float) RobotController.getBatteryVoltage());
   }
 
   /** This function is called once each time the robot enters Disabled mode. */
