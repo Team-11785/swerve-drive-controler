@@ -275,7 +275,7 @@ public class Drivetrain extends SubsystemBase {
 	 * connected.
 	 */
 	private void showWheel(String name, SwerveModule module) {
-		SmartDashboard.putNumber(name + " angle", getAngleDegrees(module));
+		SmartDashboard.putString(name + " angle", String.format("%.2f", getAngleDegrees(module)));
 		SmartDashboard.putBoolean(name + " encoder connected", module.isEncoderConnected());
 		SmartDashboard.putBoolean(name + " drive motor connected", module.isDriveMotorConnected());
 		SmartDashboard.putBoolean(name + " steering motor connected", module.isTurningMotorConnected());
