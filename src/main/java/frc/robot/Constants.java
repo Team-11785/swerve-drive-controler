@@ -39,7 +39,7 @@ public final class Constants {
   public static final class FrontRight {
     public static final int kDriveMotorId = 2;
     public static final int kTurningMotorId = 6;
-    public static final int kEncoderId = 3; // "CANCoder front right"
+    public static final int kEncoderId = 0; // "CANCoder front right"
     public static final double kEncoderOffsetDegrees = 0.0; // Measure later
     public static final double kDriveDirection = 1.0;
   }
@@ -55,7 +55,7 @@ public final class Constants {
   public static final class BackRight {
     public static final int kDriveMotorId = 1;
     public static final int kTurningMotorId = 5;
-    public static final int kEncoderId = 0; // "CANCoder back right"
+    public static final int kEncoderId = 3; // "CANCoder back right"
     public static final double kEncoderOffsetDegrees = 0.0; // Measure later
     public static final double kDriveDirection = 1.0;
   }

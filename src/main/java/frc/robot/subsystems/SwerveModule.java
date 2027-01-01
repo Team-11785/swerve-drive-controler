@@ -296,6 +296,22 @@ public class SwerveModule extends SubsystemBase {
 		turnWheelTo(state.angle);
 	}
 
+	/**
+	 * Turns the wheel to exactly 0 without driving, never to 180. So if a wheel was zeroed backward, you
+	 * can see it. Call this repeatedly.
+	 */
+	public void pointToZero() {
+		if (!isEncoderConnected()) {
+			stop();
+			return;
+		}
+
+		m_drivePower = 0.0;
+		m_driveMotor.stopMotor();
+		m_targetSpeedLog.update(0.0f);
+		turnWheelTo(Rotation2d.kZero);
+	}
+
 	/** Turns the wheel toward an angle, using PID correction for the angle error. */
 	private void turnWheelTo(Rotation2d angle) {
 		final double turnOutput = MathUtil.clamp(

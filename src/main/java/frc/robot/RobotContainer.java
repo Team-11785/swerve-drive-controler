@@ -7,6 +7,7 @@ package frc.robot;
 import frc.robot.Constants.OperatorConstants;
 import frc.robot.commands.DriveWithJoysticks;
 import frc.robot.subsystems.Drivetrain;
+import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
@@ -26,6 +27,10 @@ public class RobotContainer {
   /** Sets up the controls. */
   public RobotContainer() {
     configureBindings();
+
+    // Text box for notes on the dashboard. The robot remembers the text after a restart
+    SmartDashboard.setDefaultString("Notes", "");
+    SmartDashboard.setPersistent("Notes");
   }
 
   /** Connects buttons and joysticks to commands. */
@@ -39,6 +44,9 @@ public class RobotContainer {
 
     // Hold X: turn the wheels into an X, so the robot is hard to push
     m_driverController.x().whileTrue(m_drivetrain.run(m_drivetrain::lockWheels));
+
+    // Hold B: turn all the wheels to 0, straight forward
+    m_driverController.b().whileTrue(m_drivetrain.run(m_drivetrain::pointWheelsForward));
 
     // Y: turn Safety on or off, same as the switch on the dashboard
     m_driverController.y().onTrue(

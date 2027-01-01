@@ -193,6 +193,19 @@ public class Drivetrain extends SubsystemBase {
 		SmartDashboard.putBoolean(kSafetySwitch, canDrive());
 	}
 
+	/** Turns all the wheels to 0, straight forward, without driving. Call this repeatedly. */
+	public void pointWheelsForward() {
+		if (!canDrive()) {
+			stop();
+			return;
+		}
+
+		m_frontLeft.pointToZero();
+		m_frontRight.pointToZero();
+		m_backLeft.pointToZero();
+		m_backRight.pointToZero();
+	}
+
 	/** Stops all the motors. */
 	public void stop() {
 		m_frontLeft.stop();
